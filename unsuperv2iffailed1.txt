@@ -1,0 +1,77 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import StandardScaler
+
+# Task 1: Load dataset
+df = pd.read_csv('unsup-data.csv')
+print("Missing values before imputation:\n", df.isnull().sum())
+
+# Make a copy for preprocessing (no target column y in clustering)
+X = df.copy()
+
+# Task 2: Handle missing values using imputation
+num_cols = X.select_dtypes(include=[np.number]).columns
+cat_cols = X.select_dtypes(exclude=[np.number]).columns
+
+if len(num_cols) > 0:
+    X[num_cols] = SimpleImputer(strategy='mean').fit_transform(X[num_cols])
+if len(cat_cols) > 0:
+    X[cat_cols] = SimpleImputer(strategy='most_frequent').fit_transform(X[cat_cols])
+
+# Task 3: Encode categorical variables
+X = pd.get_dummies(X, drop_first=True)
+
+# Task 4: Feature scaling
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+# Pure NumPy K-Means (bypasses sklearn.cluster DLL block)
+def run_kmeans(data, k, max_iters=100, random_state=42):
+    np.random.seed(random_state)
+    indices = np.random.choice(len(data), k, replace=False)
+    centroids = data[indices]
+    for _ in range(max_iters):
+        distances = np.linalg.norm(data[:, np.newaxis] - centroids, axis=2)
+        labels = np.argmin(distances, axis=1)
+        new_centroids = np.array([
+            data[labels == i].mean(axis=0) if np.any(labels == i) else centroids[i]
+            for i in range(k)
+        ])
+        if np.allclose(centroids, new_centroids):
+            break
+        centroids = new_centroids
+    wcss = sum(np.sum((data[labels == i] - centroids[i]) ** 2) for i in range(k))
+    return labels, centroids, wcss
+
+# Task 5: Elbow Method to find optimal K
+wcss_list = []
+k_range = range(1, min(6, len(X) + 1))
+for k in k_range:
+    _, _, wcss = run_kmeans(X_scaled, k)
+    wcss_list.append(wcss)
+
+plt.figure(figsize=(6, 4))
+plt.plot(k_range, wcss_list, marker='o', color='blue')
+plt.xlabel('Number of Clusters (K)')
+plt.ylabel('WCSS')
+plt.title('Elbow Method for Customer Segmentation')
+plt.grid(True)
+plt.show()
+
+# Task 6: Apply K-Means Clustering (K=3)
+labels, _, _ = run_kmeans(X_scaled, k=3)
+df['Segment'] = labels
+
+print("\nSegmented Customers:")
+print(df)
+
+# Visualize clusters using imputed X (all points visible)
+plt.figure(figsize=(6, 4))
+plt.scatter(X['Annual_Income_k'], X['Spending_Score'], c=df['Segment'], cmap='viridis', s=80)
+plt.xlabel('Annual Income (k$)')
+plt.ylabel('Spending Score (1-100)')
+plt.title('Customer Segmentation (K-Means)')
+plt.grid(True)
+plt.show()

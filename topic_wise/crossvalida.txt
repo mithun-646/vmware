@@ -1,0 +1,70 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.model_selection import train_test_split, cross_val_score, GridSearchCV
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.metrics import roc_curve, auc, accuracy_score
+
+# 1. Load dataset
+df = pd.read_csv('loan-data.csv')
+
+# Select numeric features and fill missing values (if any)
+X = df[['Income', 'Credit_Score']].copy()
+X = X.fillna(X.mean())
+y = df['Approved']
+
+# 2. Train-Test Split (70% train, 30% test)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.3, random_state=42
+)
+
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# Train Logistic Regression model
+model = LogisticRegression(random_state=42)
+model.fit(X_train_scaled, y_train)
+y_pred = model.predict(X_test_scaled)
+y_prob = model.predict_proba(X_test_scaled)[:, 1]
+
+print(f"Train-Test Split Accuracy: {accuracy_score(y_test, y_pred):.4f}\n")
+
+# 3. K-Fold Cross-Validation (using Pipeline to prevent data leakage)
+k_folds = 2 if len(df) < 10 else 5
+cv_pipeline = Pipeline([
+    ('scaler', StandardScaler()),
+    ('clf', LogisticRegression(random_state=42))
+])
+cv_scores = cross_val_score(cv_pipeline, X, y, cv=k_folds)
+
+print(f"{k_folds}-Fold CV Scores: {np.round(cv_scores, 4)}")
+print(f"Mean CV Accuracy: {cv_scores.mean():.4f}\n")
+
+# 4. ROC Curve & AUC Score
+fpr, tpr, thresholds = roc_curve(y_test, y_prob)
+roc_auc = auc(fpr, tpr)
+print(f"AUC Score: {roc_auc:.4f}\n")
+
+plt.figure(figsize=(6, 4))
+plt.plot(fpr, tpr, color='blue', lw=2, label=f'ROC Curve (AUC = {roc_auc:.2f})')
+plt.plot([0, 1], [0, 1], color='red', linestyle='--', label='Random Guess')
+plt.xlabel('False Positive Rate (FPR)')
+plt.ylabel('True Positive Rate (TPR)')
+plt.title('ROC Curve (Loan Approval)')
+plt.legend(loc='lower right')
+plt.grid(True)
+plt.show()
+
+# 5. Hyperparameter Tuning using GridSearchCV (warning-free for sklearn 1.10+)
+param_grid = {
+    'clf__alpha': [0.01, 0.1, 1, 10, 100],
+    'clf__solver': ['lbfgs', 'newton-cholesky']
+}
+grid = GridSearchCV(cv_pipeline, param_grid, cv=k_folds, scoring='accuracy')
+grid.fit(X, y)
+
+print("Best Hyperparameters:", grid.best_params_)
+print(f"Best Cross-Validation Accuracy: {grid.best_score_:.4f}")

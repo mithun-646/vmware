@@ -1,0 +1,84 @@
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LinearRegression, Ridge, Lasso
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+
+# 1. Load the dataset
+df = pd.read_csv('profit-data.csv')
+print("First 6 rows:")
+print(df.head(6), "\n")
+
+# 2. Check for missing values
+print("Missing values per column:")
+print(df.isnull().sum(), "\n")
+
+X = df.drop(columns=['Profit'])
+y = df['Profit']
+
+num_cols = X.select_dtypes(include=['int64', 'float64']).columns.tolist()
+cat_cols = X.select_dtypes(include=['object','str', 'category']).columns.tolist()
+
+# 2, 3, & 4. Imputation, Encoding, and Feature Scaling
+numeric_transformer = Pipeline(steps=[
+    ('imputer', SimpleImputer(strategy='mean')),
+    ('scaler', StandardScaler())
+])
+
+categorical_transformer = Pipeline(steps=[
+    ('imputer', SimpleImputer(strategy='most_frequent')),
+    ('encoder', OneHotEncoder(drop='first', handle_unknown='ignore'))
+])
+
+preprocessor = ColumnTransformer(
+    transformers=[
+        ('num', numeric_transformer, num_cols),
+        ('cat', categorical_transformer, cat_cols)
+    ]
+)
+
+# 5. Split the dataset into training (80%) and testing (20%) sets
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+X_train_processed = preprocessor.fit_transform(X_train)
+X_test_processed = preprocessor.transform(X_test)
+
+# 6 & 7. Train Linear, Ridge, and Lasso Regression models
+models = {
+    'Linear Regression': LinearRegression(),
+    'Ridge Regression': Ridge(alpha=1.0),
+    'Lasso Regression': Lasso(alpha=1.0, max_iter=10000)
+}
+
+# 8. Evaluate models using MAE, MSE, RMSE, and R2 Score
+results = []
+
+for name, model in models.items():
+    model.fit(X_train_processed, y_train)
+    y_pred = model.predict(X_test_processed)
+
+    mae = mean_absolute_error(y_test, y_pred)
+    mse = mean_squared_error(y_test, y_pred)
+    rmse = np.sqrt(mse)
+    r2 = r2_score(y_test, y_pred)
+
+    results.append({
+        'Model': name,
+        'MAE': round(mae, 2),
+        'MSE': round(mse, 2),
+        'RMSE': round(rmse, 2),
+        'R2 Score': round(r2, 4)
+    })
+
+results_df = pd.DataFrame(results)
+print("Model Evaluation Results:")
+print(results_df.to_string(index=False))
+
+best_model = results_df.loc[results_df['R2 Score'].idxmax(), 'Model']
+print(f"\nBest Performing Model: {best_model}")

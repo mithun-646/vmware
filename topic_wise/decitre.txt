@@ -1,0 +1,66 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier, plot_tree
+from sklearn.metrics import accuracy_score
+
+# Load classification dataset
+df = pd.read_csv('loan-data.csv')
+X = df[['Income', 'Credit_Score']].copy()
+X = X.fillna(X.mean())
+y = df['Approved']
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.3, random_state=42
+)
+
+# 1. Classification Tree using Gini Index (with Pruning: max_depth=3)
+dt_gini = DecisionTreeClassifier(criterion='gini', max_depth=3, random_state=42)
+dt_gini.fit(X_train, y_train)
+y_pred_gini = dt_gini.predict(X_test)
+print(f"Gini Tree Accuracy (pruned, max_depth=3): {accuracy_score(y_test, y_pred_gini):.4f}")
+
+# 2. Classification Tree using Entropy (Information Gain)
+dt_entropy = DecisionTreeClassifier(criterion='entropy', max_depth=3, random_state=42)
+dt_entropy.fit(X_train, y_train)
+y_pred_entropy = dt_entropy.predict(X_test)
+print(f"Entropy Tree Accuracy (pruned, max_depth=3): {accuracy_score(y_test, y_pred_entropy):.4f}")
+
+# Visualize Gini Classification Tree
+plt.figure(figsize=(10, 5))
+plot_tree(dt_gini, feature_names=X.columns, class_names=['Rejected', 'Approved'], filled=True)
+plt.title('Decision Tree Classifier (Gini Index, max_depth=3)')
+plt.show()
+
+
+
+# Pruning
+
+from sklearn.tree import DecisionTreeRegressor
+from sklearn.metrics import mean_squared_error, r2_score
+
+# Load regression dataset
+df_reg = pd.read_csv('profit-data.csv')
+X_reg = df_reg[['R&D_Spend']]
+y_reg = df_reg['Profit']
+
+Xr_train, Xr_test, yr_train, yr_test = train_test_split(
+    X_reg, y_reg, test_size=0.2, random_state=42
+)
+
+# Regression Tree (with Pruning: max_depth=3)
+reg_tree = DecisionTreeRegressor(max_depth=3, random_state=42)
+reg_tree.fit(Xr_train, yr_train)
+yr_pred = reg_tree.predict(Xr_test)
+
+mse = mean_squared_error(yr_test, yr_pred)
+print(f"\nRegression Tree MSE: {mse:.2f}")
+print(f"Regression Tree RMSE: {np.sqrt(mse):.2f}")
+print(f"Regression Tree R2 Score: {r2_score(yr_test, yr_pred):.4f}")
+
+plt.figure(figsize=(10, 5))
+plot_tree(reg_tree, feature_names=X_reg.columns, filled=True)
+plt.title('Decision Tree Regressor (max_depth=3)')
+plt.show()
+

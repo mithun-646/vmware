@@ -1,0 +1,69 @@
+import numpy as np
+import pandas as pd
+from sklearn.impute import SimpleImputer
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LinearRegression, Ridge, Lasso
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+
+# Task 1: Load dataset from CSV
+df = pd.read_csv('house_prices.csv')
+print("Dataset shape:", df.shape)
+print("Missing values before imputation:\n", df.isnull().sum())
+
+# Separate features (X) and target (y)
+# csv te target column ja hobe ekhane seta change hobe 
+X = df.drop('Price', axis=1)
+y = df['Price']
+
+# Task 2: Handle missing values using imputation
+num_cols = X.select_dtypes(include=[np.number]).columns
+cat_cols = X.select_dtypes(exclude=[np.number]).columns
+
+if len(num_cols) > 0:
+    X[num_cols] = SimpleImputer(strategy='mean').fit_transform(X[num_cols])
+if len(cat_cols) > 0:
+    X[cat_cols] = SimpleImputer(strategy='most_frequent').fit_transform(X[cat_cols])
+if y.isnull().sum() > 0:
+    y = y.fillna(y.mean())
+
+# Task 3: Encode categorical variables
+X = pd.get_dummies(X, drop_first=True)
+
+# Task 5: Split dataset (80% train, 20% test)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+# Task 4: Feature scaling
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# Task 6 & 7: Train Linear, Ridge, and Lasso models
+models = {
+    'Linear Regression': LinearRegression(),
+    'Ridge Regression': Ridge(alpha=1.0),
+    'Lasso Regression': Lasso(alpha=1.0, max_iter=10000)
+}
+
+# Task 8: Evaluate models
+results = []
+for name, model in models.items():
+    model.fit(X_train_scaled, y_train)
+    y_pred = model.predict(X_test_scaled)
+    mse = mean_squared_error(y_test, y_pred)
+    results.append({
+        'Model': name,
+        'MAE': mean_absolute_error(y_test, y_pred),
+        'MSE': mse,
+        'RMSE': np.sqrt(mse),
+        'R2 Score': r2_score(y_test, y_pred)
+    })
+
+results_df = pd.DataFrame(results)
+print("\n--- House Price Model Comparison ---")
+print(results_df.to_string(index=False))
+
+best_model = results_df.loc[results_df['R2 Score'].idxmax(), 'Model']
+print(f"\nBest Performing Model: {best_model}")

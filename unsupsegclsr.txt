@@ -1,0 +1,62 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import StandardScaler
+from sklearn.cluster import KMeans
+
+# Task 1: Load dataset 
+df = pd.read_csv('unsup-data.csv')
+
+print("Missing values before imputation:\n", df.isnull().sum())
+
+# Make a copy for preprocessing (no target column y in clustering)
+X = df.copy()
+
+# Task 2: Handle missing values using imputation
+num_cols = X.select_dtypes(include=[np.number]).columns
+cat_cols = X.select_dtypes(exclude=[np.number]).columns
+
+if len(num_cols) > 0:
+    X[num_cols] = SimpleImputer(strategy='mean').fit_transform(X[num_cols])
+if len(cat_cols) > 0:
+    X[cat_cols] = SimpleImputer(strategy='most_frequent').fit_transform(X[cat_cols])
+
+# Task 3: Encode categorical variables
+X = pd.get_dummies(X, drop_first=True)
+
+# Task 4: Feature scaling
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+# Task 5: Elbow Method to find optimal K
+wcss = []
+k_range = range(1, 6)
+for k in k_range:
+    km = KMeans(n_clusters=k, random_state=42, n_init=10)
+    km.fit(X_scaled)
+    wcss.append(km.inertia_)
+
+plt.figure(figsize=(6, 4))
+plt.plot(k_range, wcss, marker='o', color='blue')
+plt.xlabel('Number of Clusters (K)')
+plt.ylabel('WCSS')
+plt.title('Elbow Method for Customer Segmentation')
+plt.grid(True)
+plt.show()
+
+# Task 6: Apply K-Means Clustering (K=3)
+kmeans = KMeans(n_clusters=3, random_state=42, n_init=10)
+df['Segment'] = kmeans.fit_predict(X_scaled)
+
+print("\nSegmented Customers:")
+print(df)
+
+# Visualize clusters using imputed X (all 10 points visible)
+plt.figure(figsize=(6, 4))
+plt.scatter(X['Annual_Income_k'], X['Spending_Score'], c=df['Segment'], cmap='viridis', s=80)
+plt.xlabel('Annual Income (k$)')
+plt.ylabel('Spending Score (1-100)')
+plt.title('Customer Segmentation (K-Means)')
+plt.grid(True)
+plt.show()

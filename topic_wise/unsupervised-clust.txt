@@ -1,0 +1,86 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.preprocessing import StandardScaler
+from scipy.cluster.hierarchy import dendrogram, linkage, fcluster
+
+# 1. Load dataset
+df = pd.read_csv('profit-data.csv')
+X = df[['R&D_Spend', 'Profit']].dropna().values
+
+# Feature scaling (recommended for distance-based clustering)
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+# --- Pure NumPy K-Means Function (bypasses Windows DLL block) ---
+def run_kmeans(data, k, max_iters=100, random_state=42):
+    np.random.seed(random_state)
+    indices = np.random.choice(len(data), k, replace=False)
+    centroids = data[indices]
+    for _ in range(max_iters):
+        distances = np.linalg.norm(data[:, np.newaxis] - centroids, axis=2)
+        labels = np.argmin(distances, axis=1)
+        new_centroids = np.array([
+            data[labels == i].mean(axis=0) if np.any(labels == i) else centroids[i]
+            for i in range(k)
+        ])
+        if np.allclose(centroids, new_centroids):
+            break
+        centroids = new_centroids
+    wcss = sum(np.sum((data[labels == i] - centroids[i]) ** 2) for i in range(k))
+    return labels, centroids, wcss
+
+# 2. K-Means Clustering - Elbow Method to find optimal K
+wcss_list = []
+k_range = range(1, min(6, len(X_scaled) + 1))
+
+for k in k_range:
+    _, _, wcss = run_kmeans(X_scaled, k)
+    wcss_list.append(wcss)
+
+plt.figure(figsize=(6, 4))
+plt.plot(k_range, wcss_list, marker='o', color='blue')
+plt.xlabel('Number of Clusters (K)')
+plt.ylabel('WCSS')
+plt.title('Elbow Method for Optimal K')
+plt.grid(True)
+plt.show()
+
+# Apply K-Means with K=3
+kmeans_labels, centroids, _ = run_kmeans(X_scaled, k=3)
+
+print("K-Means Cluster Labels:", kmeans_labels)
+print("K-Means Centroids (scaled):\n", np.round(centroids, 2), "\n")
+
+# Visualize K-Means Clusters
+plt.figure(figsize=(6, 4))
+plt.scatter(X_scaled[:, 0], X_scaled[:, 1], c=kmeans_labels, cmap='viridis', s=60, label='Data Points')
+plt.scatter(centroids[:, 0], centroids[:, 1], c='red', marker='X', s=200, label='Centroids')
+plt.xlabel('R&D_Spend (scaled)')
+plt.ylabel('Profit (scaled)')
+plt.title('K-Means Clustering (NumPy)')
+plt.legend()
+plt.show()
+
+# 3. Hierarchical Clustering - Dendrogram (using SciPy instead of sklearn)
+linked = linkage(X_scaled, method='ward')
+
+plt.figure(figsize=(7, 4))
+dendrogram(linked)
+plt.xlabel('Data Point Index')
+plt.ylabel('Euclidean Distance')
+plt.title('Hierarchical Clustering Dendrogram')
+plt.show()
+
+# Apply Agglomerative Clustering with 3 clusters using SciPy fcluster
+hc_labels = fcluster(linked, t=3, criterion='maxclust') - 1  # 0-indexed like sklearn
+
+print("Hierarchical Cluster Labels:", hc_labels)
+
+# Visualize Hierarchical Clusters
+plt.figure(figsize=(6, 4))
+plt.scatter(X_scaled[:, 0], X_scaled[:, 1], c=hc_labels, cmap='rainbow', s=60)
+plt.xlabel('R&D_Spend (scaled)')
+plt.ylabel('Profit (scaled)')
+plt.title('Hierarchical (Agglomerative) Clustering (SciPy)')
+plt.show()

@@ -1,0 +1,119 @@
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import OneHotEncoder, StandardScaler, MinMaxScaler
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LinearRegression, Ridge, Lasso
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+
+# 1. Load the dataset
+df = pd.read_csv('profit-data.csv')
+print("Original shape:", df.shape)
+print("First 5 rows:\n", df.head(), "\n")
+
+# 2. Check and remove duplicate rows
+print("Duplicate rows found:", df.duplicated().sum())
+df = df.drop_duplicates()
+
+# 3. Check missing values
+print("\nMissing values per column:\n", df.isnull().sum(), "\n")
+
+# Separate features (X) and target (y)
+target_col = 'Profit'
+X = df.drop(columns=[target_col])
+y = df[target_col]
+
+# Identify numerical and categorical columns
+num_cols = X.select_dtypes(include=['int64', 'float64']).columns.tolist()
+cat_cols = X.select_dtypes(include=['object', 'str', 'category']).columns.tolist()
+
+# 4. Split dataset FIRST (80% train, 20% test) to prevent Data Leakage
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+# 5. Handle outliers in numerical columns using IQR capping (fit on X_train only)
+X_train = X_train.copy()
+X_test = X_test.copy()
+for col in num_cols:
+    Q1 = X_train[col].quantile(0.25)
+    Q3 = X_train[col].quantile(0.75)
+    IQR = Q3 - Q1
+    lower_bound = Q1 - 1.5 * IQR
+    upper_bound = Q3 + 1.5 * IQR
+    X_train[col] = X_train[col].clip(lower=lower_bound, upper=upper_bound)
+    X_test[col] = X_test[col].clip(lower=lower_bound, upper=upper_bound)
+
+# 6a. Imputation + Normalization (MinMaxScaler: 0 to 1)
+num_imputer = SimpleImputer(strategy='mean')
+X_train_num_imp = num_imputer.fit_transform(X_train[num_cols])
+X_test_num_imp = num_imputer.transform(X_test[num_cols])
+
+norm_scaler = MinMaxScaler()
+X_train_norm = norm_scaler.fit_transform(X_train_num_imp)
+X_test_norm = norm_scaler.transform(X_test_num_imp)
+
+print("Normalized sample (0 to 1) - first 3 rows:")
+print(np.round(X_train_norm[:3], 4), "\n")
+
+# 6b. Full Pipeline: Imputation + Standardization (StandardScaler) + One-Hot Encoding
+numeric_transformer = Pipeline(steps=[
+    ('imputer', SimpleImputer(strategy='mean')),
+    ('scaler', StandardScaler())
+])
+
+categorical_transformer = Pipeline(steps=[
+    ('imputer', SimpleImputer(strategy='most_frequent')),
+    ('encoder', OneHotEncoder(drop='first', handle_unknown='ignore'))
+])
+
+preprocessor = ColumnTransformer(
+    transformers=[
+        ('num', numeric_transformer, num_cols),
+        ('cat', categorical_transformer, cat_cols)
+    ]
+)
+
+# Fit on training data only, then transform both
+X_train_processed = preprocessor.fit_transform(X_train)
+X_test_processed = preprocessor.transform(X_test)
+
+print("Standardized + Encoded complete!")
+print("X_train_processed shape:", X_train_processed.shape)
+print("X_test_processed shape:", X_test_processed.shape, "\n")
+
+# 7. Train Linear, Ridge, and Lasso Regression models
+models = {
+    'Linear Regression': LinearRegression(),
+    'Ridge Regression': Ridge(alpha=1.0),
+    'Lasso Regression': Lasso(alpha=1.0, max_iter=10000)
+}
+
+# 8. Evaluate models using MAE, MSE, RMSE, and R2 Score
+results = []
+
+for name, model in models.items():
+    model.fit(X_train_processed, y_train)
+    y_pred = model.predict(X_test_processed)
+
+    mae = mean_absolute_error(y_test, y_pred)
+    mse = mean_squared_error(y_test, y_pred)
+    rmse = np.sqrt(mse)
+    r2 = r2_score(y_test, y_pred)
+
+    results.append({
+        'Model': name,
+        'MAE': round(mae, 2),
+        'MSE': round(mse, 2),
+        'RMSE': round(rmse, 2),
+        'R2 Score': round(r2, 4)
+    })
+
+results_df = pd.DataFrame(results)
+print("--- Model Evaluation Results (profit-data.csv) ---")
+print(results_df.to_string(index=False))
+
+best_model = results_df.loc[results_df['R2 Score'].idxmax(), 'Model']
+print(f"\nBest Performing Model: {best_model}")

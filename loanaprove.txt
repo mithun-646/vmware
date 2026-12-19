@@ -1,0 +1,72 @@
+import numpy as np
+import pandas as pd
+from sklearn.impute import SimpleImputer
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.svm import SVC
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, confusion_matrix
+
+# Task 1: Load dataset
+df = pd.read_csv('loan-data.csv')
+print("Dataset shape:", df.shape)
+print("Missing values before imputation:\n", df.isnull().sum())
+
+# Separate features (X) and target (y)
+X = df.drop('Approved', axis=1)
+y = df['Approved']
+
+# Task 2: Handle missing values using imputation
+num_cols = X.select_dtypes(include=[np.number]).columns
+cat_cols = X.select_dtypes(exclude=[np.number]).columns
+
+if len(num_cols) > 0:
+    X[num_cols] = SimpleImputer(strategy='mean').fit_transform(X[num_cols])
+if len(cat_cols) > 0:
+    X[cat_cols] = SimpleImputer(strategy='most_frequent').fit_transform(X[cat_cols])
+
+# Task 3: Encode categorical variables
+X = pd.get_dummies(X, drop_first=True)
+
+# Task 5: Split dataset (70% train, 30% test)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.3, random_state=42
+)
+
+# Task 4: Feature scaling
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# Task 6: Train & compare Classification models
+classifiers = {
+    'Logistic Regression': LogisticRegression(random_state=42),
+    'KNN (K=3)': KNeighborsClassifier(n_neighbors=3),
+    'SVM (Linear)': SVC(kernel='linear', random_state=42)
+}
+
+# Task 7: Evaluate models
+results = []
+for name, clf in classifiers.items():
+    clf.fit(X_train_scaled, y_train)
+    y_pred = clf.predict(X_test_scaled)
+    results.append({
+        'Model': name,
+        'Accuracy': accuracy_score(y_test, y_pred),
+        'Precision': precision_score(y_test, y_pred, zero_division=0),
+        'Recall': recall_score(y_test, y_pred, zero_division=0),
+        'F1-Score': f1_score(y_test, y_pred, zero_division=0)
+    })
+
+results_df = pd.DataFrame(results)
+print("\n--- Classification Model Comparison ---")
+print(results_df.to_string(index=False))
+
+# Confusion matrix for Logistic Regression
+y_pred_lr = classifiers['Logistic Regression'].predict(X_test_scaled)
+print("\nConfusion Matrix (Logistic Regression):\n", confusion_matrix(y_test, y_pred_lr))
+
+# Identify best model (highest F1-Score; you can also use 'Accuracy')
+best_model_row = results_df.loc[results_df['F1-Score'].idxmax()]
+print(f"\nBest Performing Model: {best_model_row['Model']} (F1-Score: {best_model_row['F1-Score']:.4f}, Accuracy: {best_model_row['Accuracy']:.4f})")

@@ -1,0 +1,50 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# 1. Load the dataset
+df = pd.read_csv('profit-data.csv')
+target_col = 'Profit'
+num_cols = df.select_dtypes(include=['int64', 'float64']).columns.tolist()
+
+# 2. Histograms (Data Distribution)
+df[num_cols].hist(figsize=(10, 6), bins=10, edgecolor='black')
+plt.suptitle('Histograms of Numerical Features')
+plt.tight_layout()
+plt.show()
+
+# 3. Scatter Plots (Features vs Target)
+feature_cols = [col for col in num_cols if col != target_col]
+plt.figure(figsize=(12, 4))
+for i, col in enumerate(feature_cols, 1):
+    plt.subplot(1, len(feature_cols), i)
+    plt.scatter(df[col], df[target_col], color='blue', alpha=0.7)
+    plt.xlabel(col)
+    plt.ylabel(target_col)
+    plt.title(f'{col} vs {target_col}')
+plt.tight_layout()
+plt.show()
+
+# 4. Box Plots (Outlier Detection)
+plt.figure(figsize=(10, 5))
+sns.boxplot(data=df[num_cols])
+plt.title('Box Plots of Numerical Features')
+plt.xticks(rotation=15)
+plt.show()
+
+# 5. Correlation Analysis (Heatmap)
+corr_matrix = df.corr(numeric_only=True)
+plt.figure(figsize=(7, 5))
+sns.heatmap(corr_matrix, annot=True, cmap='coolwarm', fmt='.2f', vmin=-1, vmax=1)
+plt.title('Correlation Heatmap')
+plt.show()
+
+# 6. Feature Selection (based on correlation with target)
+corr_with_target = corr_matrix[target_col].abs().sort_values(ascending=False)
+print("Correlation with Target (absolute values):")
+print(corr_with_target, "\n")
+
+threshold = 0.5
+selected_features = corr_with_target[corr_with_target > threshold].index.tolist()
+selected_features.remove(target_col)
+print(f"Selected Features (|corr| > {threshold}):", selected_features)
