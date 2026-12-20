@@ -1,0 +1,110 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import train_test_split
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LogisticRegression
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.svm import SVC
+from sklearn.metrics import (
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    confusion_matrix
+)
+
+# 1. Load dataset from CSV file
+df = pd.read_csv('customer-churn.csv')
+print("Dataset shape:", df.shape)
+print(df.head(), "\n")
+
+# 2. Separate Features (X) and Target (y)
+X = df.drop(columns=['Churn'])
+y = df['Churn']
+
+# Automatically detect numerical and categorical columns
+num_cols = X.select_dtypes(include=['int64', 'float64']).columns.tolist()
+cat_cols = X.select_dtypes(include=['object', 'str', 'category']).columns.tolist()
+
+# 3. Split dataset (70% train, 30% test)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.3, random_state=42, stratify=y
+)
+
+# 4. Preprocessing Pipelines (handles missing values too)
+numeric_transformer = Pipeline(steps=[
+    ('imputer', SimpleImputer(strategy='mean')),
+    ('scaler', StandardScaler())
+])
+
+categorical_transformer = Pipeline(steps=[
+    ('imputer', SimpleImputer(strategy='most_frequent')),
+    ('encoder', OneHotEncoder(drop='first', handle_unknown='ignore'))
+])
+
+preprocessor = ColumnTransformer(
+    transformers=[
+        ('num', numeric_transformer, num_cols),
+        ('cat', categorical_transformer, cat_cols)
+    ]
+)
+
+# 5. Train & Evaluate Classification Models
+models = {
+    'Logistic Regression': LogisticRegression(random_state=42),
+    'Decision Tree': DecisionTreeClassifier(max_depth=3, random_state=42),
+    'SVM (RBF)': SVC(kernel='rbf', random_state=42)
+}
+
+results = []
+best_model_name = None
+best_f1 = -1
+best_cm = None
+
+for name, clf in models.items():
+    pipe = Pipeline(steps=[
+        ('preprocessor', preprocessor),
+        ('classifier', clf)
+    ])
+    pipe.fit(X_train, y_train)
+    y_pred = pipe.predict(X_test)
+
+    acc = accuracy_score(y_test, y_pred)
+    prec = precision_score(y_test, y_pred, zero_division=0)
+    rec = recall_score(y_test, y_pred, zero_division=0)
+    f1 = f1_score(y_test, y_pred, zero_division=0)
+
+    results.append({
+        'Model': name,
+        'Accuracy': round(acc, 4),
+        'Precision': round(prec, 4),
+        'Recall': round(rec, 4),
+        'F1-Score': round(f1, 4)
+    })
+
+    if f1 > best_f1:
+        best_f1 = f1
+        best_model_name = name
+        best_cm = confusion_matrix(y_test, y_pred)
+
+# 6. Print comparison table
+results_df = pd.DataFrame(results)
+print("--- Customer Churn Model Comparison ---")
+print(results_df.to_string(index=False))
+print(f"\nBest Model (by F1-Score): {best_model_name}")
+
+# 7. Plot Confusion Matrix for Best Model
+plt.figure(figsize=(5, 4))
+sns.heatmap(
+    best_cm, annot=True, fmt='d', cmap='Blues',
+    xticklabels=['Stayed (0)', 'Churned (1)'],
+    yticklabels=['Stayed (0)', 'Churned (1)']
+)
+plt.xlabel('Predicted')
+plt.ylabel('Actual')
+plt.title(f'Confusion Matrix - {best_model_name}')
+plt.show()
